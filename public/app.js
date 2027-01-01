@@ -388,8 +388,16 @@ async function apply() {
   const target = expectedPos();
   if (Math.abs(t - target) > (c.playing ? 1.2 : 0.4)) { hold(2000); a.seek(target); }
 }
+let stuck = 0;
 setInterval(() => {
   if (!ad || !ad.ready) return;
+  // The room is playing but this browser refuses to start: ask for one direct click on the player.
+  stuck = S.current && S.current.playing && gesture && ad.state === 'paused' ? stuck + 1 : 0;
+  if (stuck >= 3) {
+    $('#unlock').firstElementChild.textContent = 'Click to start the video';
+    $('#unlock').lastElementChild.textContent = 'Your browser blocked it from starting by itself.';
+    $('#unlock').hidden = false;
+  }
   apply();
   ad.duration().then(d => { dur = d || 0; }).catch(() => {});
   const c = S.current;
@@ -412,6 +420,10 @@ function firstGesture() {
   $('#unlock').hidden = true;
   apply();
 }
+$('#unlock').addEventListener('click', () => {
+  $('#unlock').hidden = true; stuck = 0;
+  if (ad && ad.ready && S.current && S.current.playing) { hold(); ad.play(); }
+});
 document.addEventListener('pointerdown', firstGesture, true);
 document.addEventListener('keydown', firstGesture, true);
 
