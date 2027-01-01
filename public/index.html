@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Couchsync</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f2a65a'/%3E%3Cpath d='M12 9v14l11-7z' fill='%2314161c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- Home -->
+<section id="home" class="home" hidden>
+  <div class="home-card">
+    <p class="brand big">Couchsync</p>
+    <h1>Watch together, in sync.</h1>
+    <p class="lede">Create a room, send the link, paste a video. No account, no ads.</p>
+    <form id="createForm" class="create">
+      <label for="roomName">Room name (optional)</label>
+      <div class="row">
+        <input id="roomName" maxlength="60" placeholder="Friday movie night" autocomplete="off">
+        <button class="btn primary" type="submit">Create room</button>
+      </div>
+    </form>
+    <div id="recentWrap" hidden>
+      <h2>Your recent rooms</h2>
+      <ul id="recent" class="recent"></ul>
+    </div>
+    <p class="fine">Plays YouTube, Vimeo, Twitch, SoundCloud, and direct video or audio links.</p>
+  </div>
+</section>
+
+<!-- Room -->
+<div id="room" class="room" hidden>
+  <header class="top">
+    <a class="brand" href="/" title="Back to start">Couchsync</a>
+    <form id="addForm" class="add" autocomplete="off">
+      <input id="addInput" placeholder="Paste a video link" aria-label="Video link">
+      <button class="btn primary" type="submit">Add to queue</button>
+      <button class="btn" type="button" id="playNow">Play now</button>
+      <div id="results" class="results" hidden></div>
+    </form>
+    <span id="conn" class="conn" hidden>Reconnecting…</span>
+    <button class="btn" id="invite" type="button">Copy invite link</button>
+  </header>
+
+  <main class="layout">
+    <div class="left">
+      <div id="stage" class="stage">
+        <div class="screen">
+          <div id="player"></div>
+          <div id="catch" title="Click to play or pause. Double-click for full screen."></div>
+          <div id="empty" class="overlay">
+            <p class="ov-title">Nothing playing yet</p>
+            <p>Paste a video link in the box at the top to start.</p>
+          </div>
+          <button id="unlock" class="overlay" type="button" hidden>
+            <span class="ov-title">Click to join playback</span>
+            <span>Your browser needs one click before it can play sound.</span>
+          </button>
+          <div id="perr" class="overlay" hidden></div>
+          <div id="fschat" class="fschat">
+            <div id="fsmsgs"></div>
+            <input id="fsinput" maxlength="500" placeholder="Message the room" aria-label="Message the room">
+          </div>
+        </div>
+        <div class="bar" id="bar">
+          <button class="ib" id="bPlay" type="button" title="Play or pause (Space)"></button>
+          <button class="ib" id="bNext" type="button" title="Next in queue"></button>
+          <span class="time" id="tNow">0:00</span>
+          <input id="seek" class="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
+          <span class="time" id="tDur">0:00</span>
+          <select id="rate" title="Playback speed" aria-label="Playback speed">
+            <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+          </select>
+          <button class="ib" id="bMute" type="button" title="Mute (M)"></button>
+          <input id="vol" class="vol" type="range" min="0" max="100" value="100" aria-label="Volume">
+          <button class="tb" id="bPass" type="button" aria-pressed="false" title="Lets your clicks reach the video itself, for example to skip an ad or change quality.">Click video</button>
+          <button class="tb" id="bFsChat" type="button" aria-pressed="true" title="Show chat over the video in full screen">Chat</button>
+          <button class="ib" id="bFs" type="button" title="Full screen (F)"></button>
+        </div>
+      </div>
+
+      <div class="under">
+        <div class="now">
+          <h1 id="title">Nothing playing</h1>
+          <p id="sub"></p>
+        </div>
+        <div class="callbtns" id="callbtns"></div>
+      </div>
+      <div id="tiles" class="tiles"></div>
+    </div>
+
+    <aside class="side">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-tab="chat" type="button">Chat <b id="unread" hidden></b></button>
+        <button class="tab" data-tab="queue" type="button">Queue <span id="qCount"></span></button>
+        <button class="tab" data-tab="people" type="button">People <span id="pCount"></span></button>
+      </div>
+
+      <section class="panel" id="p-chat">
+        <div id="msgs" class="msgs"></div>
+        <form id="chatForm" class="chatform" autocomplete="off">
+          <input id="chatInput" maxlength="500" placeholder="Message the room" aria-label="Message the room">
+          <button class="btn primary" type="submit">Send</button>
+        </form>
+      </section>
+
+      <section class="panel" id="p-queue" hidden>
+        <ul id="queue" class="queue"></ul>
+        <p id="qEmpty" class="hint">The queue is empty. Paste a link at the top to add something.</p>
+        <button class="btn small" id="qClear" type="button" hidden>Clear everything except what's playing</button>
+      </section>
+
+      <section class="panel" id="p-people" hidden>
+        <ul id="people" class="people"></ul>
+        <form id="nameForm" class="nameform" autocomplete="off">
+          <label for="nameInput">Your name</label>
+          <div class="row">
+            <input id="nameInput" maxlength="24">
+            <button class="btn" type="submit">Save</button>
+          </div>
+        </form>
+        <div id="settings" class="settings" hidden>
+          <h2>Room settings</h2>
+          <label for="sName">Room name</label>
+          <input id="sName" maxlength="60">
+          <label for="sControl">Who can play, pause and skip</label>
+          <select id="sControl"><option value="all">Everyone</option><option value="mods">Owner and moderators</option></select>
+          <label for="sAdd">Who can add to the queue</label>
+          <select id="sAdd"><option value="all">Everyone</option><option value="mods">Owner and moderators</option></select>
+          <label class="check"><input type="checkbox" id="sAuto"> Play the next video automatically</label>
+          <label class="check"><input type="checkbox" id="sLoop"> Start over when the queue ends</label>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<div id="gone" class="home" hidden>
+  <div class="home-card">
+    <p class="brand big">Couchsync</p>
+    <h1 id="goneTitle">This room doesn't exist</h1>
+    <p class="lede" id="goneText">The link may be wrong, or the room was removed after a long time unused.</p>
+    <a class="btn primary" href="/">Create a new room</a>
+  </div>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>

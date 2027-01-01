@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: couchsync
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: AUTO_CREATE_ROOMS
+        value: "1"
