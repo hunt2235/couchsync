@@ -71,7 +71,7 @@ function home() {
   $('#createForm').addEventListener('submit', async e => {
     e.preventDefault();
     try {
-      const r = await fetch('/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('#roomName').value, key: clientKey }) });
+      const r = await fetch('/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('#roomTitle').value, key: clientKey }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'failed');
       location.href = '/r/' + j.id;
@@ -101,6 +101,7 @@ function expectedPos() {
   return c.playing ? c.position + (serverNow() - c.updatedAt) / 1000 * c.rate : c.position;
 }
 const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+const passthru = () => document.body.classList.contains('passthru');
 const hold = (ms = 1200) => { suppressUntil = Math.max(suppressUntil, Date.now() + ms); };
 
 $('#room').hidden = false;
@@ -348,15 +349,16 @@ function loadCurrent() {
     state(st, real) {
       if (ad !== mine) return;
       ad.state = st; renderBar();
-      if (!real || !gesture || Date.now() < suppressUntil || !can('control') || !S.current) return;
-      // Someone used the video's own controls: tell the room.
+      // The video's own controls are only reachable in 'Click video' mode. Outside it, a player that
+      // stops by itself (blocked autoplay, background tab, buffering) must never pause the whole room.
+      if (!real || !gesture || !passthru() || Date.now() < suppressUntil || !can('control') || !S.current) return;
       if (st === 'playing' && !S.current.playing) ad.time().then(t => send({ t: 'play', pos: t })).catch(() => {});
       if (st === 'paused' && S.current.playing) {
         ad.time().then(t => { if (!(dur > 0 && t >= dur - 1.5)) send({ t: 'pause', pos: t }); }).catch(() => {});
       }
     },
     seeked(pos) {
-      if (ad !== mine || !gesture || Date.now() < suppressUntil || !can('control')) return;
+      if (ad !== mine || !gesture || !passthru() || Date.now() < suppressUntil || !can('control')) return;
       if (Math.abs(pos - expectedPos()) > 2) send({ t: 'seek', pos });
     },
     ended() { if (ad === mine) send({ t: 'ended', itemId: item.id }); },
