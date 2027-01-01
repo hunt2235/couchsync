@@ -227,6 +227,9 @@ const ADAPTERS = {
     a.duration = async () => p.getDuration() || 0;
     a.setRate = r => { a.curRate = r; p.setPlaybackRate(r); };
     a.setVolume = (v, m) => { p.setVolume(v * 100); if (m) p.mute(); else p.unMute(); };
+    // One player for the whole session: a fresh iframe per video can come up silent in some browsers.
+    a.swap = (it, playing) => { a.state = 'paused'; if (playing) p.loadVideoById(it.ref, it.start || 0); else p.cueVideoById(it.ref, it.start || 0); };
+    a.isMuted = () => p.isMuted();
     a.destroy = () => { dead = true; try { if (p) p.destroy(); } catch { /* already gone */ } };
     return a;
   },
@@ -325,6 +328,7 @@ const ADAPTERS = {
     a.time = async () => v.currentTime; a.duration = async () => v.duration || 0;
     a.setRate = r => { a.curRate = r; v.playbackRate = r; };
     a.setVolume = (x, m) => { v.volume = x; v.muted = !!m; };
+    a.isMuted = () => v.muted;
     a.destroy = () => { if (hls) hls.destroy(); v.removeAttribute('src'); v.load(); host.replaceChildren(); };
     return a;
   },
@@ -341,6 +345,11 @@ function loadCurrent() {
   if (!item) { destroyPlayer(); $('#perr').hidden = true; $('#unlock').hidden = true; renderBar(); return; }
   $('#unlock').hidden = gesture;
   if (item.id === loadedId) return apply();
+  if (ad && ad.ready && ad.swap && item.provider === 'youtube') {
+    loadedId = item.id; dur = 0; $('#perr').hidden = true;
+    hold(); ad.swap(item, S.current.playing); renderBar();
+    return;
+  }
   destroyPlayer();
   loadedId = item.id;
   $('#perr').hidden = true;
@@ -349,6 +358,7 @@ function loadCurrent() {
     state(st, real) {
       if (ad !== mine) return;
       ad.state = st; renderBar();
+      if (st === 'playing') ad.setVolume(vol, muted); // re-assert sound every time playback starts
       // The video's own controls are only reachable in 'Click video' mode. Outside it, a player that
       // stops by itself (blocked autoplay, background tab, buffering) must never pause the whole room.
       if (!real || !gesture || !passthru() || Date.now() < suppressUntil || !can('control') || !S.current) return;
@@ -361,7 +371,7 @@ function loadCurrent() {
       if (ad !== mine || !gesture || !passthru() || Date.now() < suppressUntil || !can('control')) return;
       if (Math.abs(pos - expectedPos()) > 2) send({ t: 'seek', pos });
     },
-    ended() { if (ad === mine) send({ t: 'ended', itemId: item.id }); },
+    ended() { if (ad === mine) send({ t: 'ended', itemId: loadedId }); },
     error(text) {
       if (ad !== mine) return;
       const box = $('#perr');
@@ -388,7 +398,7 @@ async function apply() {
   const target = expectedPos();
   if (Math.abs(t - target) > (c.playing ? 1.2 : 0.4)) { hold(2000); a.seek(target); }
 }
-let stuck = 0;
+let stuck = 0, silent = 0;
 setInterval(() => {
   if (!ad || !ad.ready) return;
   // The room is playing but this browser refuses to start: ask for one direct click on the player.
@@ -396,6 +406,13 @@ setInterval(() => {
   if (stuck >= 3) {
     $('#unlock').firstElementChild.textContent = 'Click to start the video';
     $('#unlock').lastElementChild.textContent = 'Your browser blocked it from starting by itself.';
+    $('#unlock').hidden = false;
+  }
+  // Playing but the browser muted it behind our back: try to unmute, then ask for a click.
+  if (ad.isMuted && !muted && vol > 0 && ad.state === 'playing' && ad.isMuted()) { silent++; ad.setVolume(vol, false); } else silent = 0;
+  if (silent >= 2) {
+    $('#unlock').firstElementChild.textContent = 'Click to turn the sound on';
+    $('#unlock').lastElementChild.textContent = 'Your browser muted this video.';
     $('#unlock').hidden = false;
   }
   apply();
@@ -421,8 +438,10 @@ function firstGesture() {
   apply();
 }
 $('#unlock').addEventListener('click', () => {
-  $('#unlock').hidden = true; stuck = 0;
-  if (ad && ad.ready && S.current && S.current.playing) { hold(); ad.play(); }
+  $('#unlock').hidden = true; stuck = 0; silent = 0;
+  if (!ad || !ad.ready) return;
+  ad.setVolume(vol, muted);
+  if (S.current && S.current.playing) { hold(); ad.play(); }
 });
 document.addEventListener('pointerdown', firstGesture, true);
 document.addEventListener('keydown', firstGesture, true);
